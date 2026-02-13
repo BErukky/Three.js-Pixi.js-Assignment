@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Test</title>
+</head>
+<body>
+  <h1>Testing...</h1>
+  
+  <script src="https://pixijs.download/release/pixi.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160/build/three.module.js";
+    import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160/examples/jsm/loaders/GLTFLoader.js";
+    
+    window.THREE = THREE;
+    window.GLTFLoader = GLTFLoader;
+    
+    console.log('THREE loaded:', THREE);
+    console.log('PIXI loaded:', window.PIXI);
+    console.log('GSAP loaded:', window.gsap);
+    
+    document.body.innerHTML += '<p>THREE: ' + (THREE ? 'OK' : 'FAIL') + '</p>';
+    document.body.innerHTML += '<p>PIXI: ' + (window.PIXI ? 'OK' : 'FAIL') + '</p>';
+    document.body.innerHTML += '<p>GSAP: ' + (window.gsap ? 'OK' : 'FAIL') + '</p>';
+  </script>
+</body>
+</html>
