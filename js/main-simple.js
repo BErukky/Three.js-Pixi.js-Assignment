@@ -1,4 +1,4 @@
-// Garden Makeover Playable - Keep existing scene, add UI
+// Garden Makeover Playable - Simplified Version
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -6,29 +6,19 @@ console.log('Starting Garden Makeover...');
 
 let scene, camera, renderer, pixiApp;
 let selectedItem = null;
-let placementCount = 0;
 let gltfLoader;
-let currentCategory = null;
-let categoryButtons = [];
-let itemButtons = [];
+let soilPlots = [];
+let hasPlaced = false;
+let isNightMode = false;
+let sun, ambient;
 
-// Item definitions
+// Simple item definitions
 const ITEMS = {
-  crops: [
-    { id: 'tomato', name: 'Tomato', image: 'assets/images/tomato.png', color: 0xFF6347 },
-    { id: 'corn', name: 'Corn', image: 'assets/images/corn.png', color: 0xFFD700 },
-    { id: 'strawberry', name: 'Strawberry', image: 'assets/images/strawberry.png', color: 0xFF1493 }
-  ],
-  animals: [
-    { id: 'chicken', name: 'Chicken', image: 'assets/images/strawberry.png', color: 0xFFFFFF },
-    { id: 'sheep', name: 'Sheep', image: 'assets/images/sheep.png', color: 0xF5F5DC },
-    { id: 'cow', name: 'Cow', image: 'assets/images/cow.png', color: 0x8B4513 }
-  ],
-  decorations: [
-    { id: 'bench', name: 'Bench', image: 'assets/images/plus.png', color: 0x8B4513 },
-    { id: 'chair', name: 'Chair', image: 'assets/images/plus.png', color: 0xA0522D },
-    { id: 'wheelbarrow', name: 'Wheelbarrow', image: 'assets/images/plus.png', color: 0x696969 }
-  ]
+  sheep: { name: 'Sheep', image: 'assets/images/sheep.png', color: 0xF5F5DC, sound: 'assets/sounds/sheep.mp3' },
+  cow: { name: 'Cow', image: 'assets/images/cow.png', color: 0x8B4513, sound: 'assets/sounds/cow.mp3' },
+  tomato: { name: 'Tomato', image: 'assets/images/tomato.png', color: 0xFF6347 },
+  corn: { name: 'Corn', image: 'assets/images/corn.png', color: 0xFFD700 },
+  strawberry: { name: 'Strawberry', image: 'assets/images/strawberry.png', color: 0xFF1493 }
 };
 
 window.addEventListener('load', function() {
@@ -41,34 +31,44 @@ window.addEventListener('load', function() {
 
 function initThree() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x6B9B6E);
   
   camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
   camera.position.set(0, 25, 25);
   camera.lookAt(0, 0, 0);
   
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
   } catch (error) {
     console.error('WebGL initialization failed:', error);
+    showFallbackMessage();
     return;
   }
   
-  var sun = new THREE.DirectionalLight(0xffffff, 1.2);
+  sun = new THREE.DirectionalLight(0xffffff, 1.2);
   sun.position.set(10, 20, 10);
   sun.castShadow = true;
   scene.add(sun);
   
-  var ambient = new THREE.AmbientLight(0xffffff, 0.7);
+  ambient = new THREE.AmbientLight(0xffffff, 0.7);
   scene.add(ambient);
   
   gltfLoader = new GLTFLoader();
   
   window.addEventListener('resize', onWindowResize);
+  
+  // Prevent zoom on mobile
+  document.addEventListener('touchmove', function(e) {
+    if (e.scale !== 1) { e.preventDefault(); }
+  }, { passive: false });
+}
+
+function showFallbackMessage() {
+  document.body.innerHTML = '<div style="color:white;text-align:center;padding:50px;font-size:24px;">WebGL not supported on this device. Please try on a different device.</div>';
 }
 
 function onWindowResize() {
@@ -78,9 +78,8 @@ function onWindowResize() {
 }
 
 function loadModels() {
-  // Load existing ground model
   gltfLoader.load('assets/gltf/ground.glb', function(gltf) {
-    var ground = gltf.scene;
+    const ground = gltf.scene;
     ground.traverse(function(child) {
       if (child.isMesh) {
         child.receiveShadow = true;
@@ -88,11 +87,11 @@ function loadModels() {
     });
     scene.add(ground);
     console.log('Ground loaded');
+    createSoilPlots();
   });
   
-  // Load existing objects model (trees, barn, etc.)
   gltfLoader.load('assets/gltf/objects.glb', function(gltf) {
-    var objects = gltf.scene;
+    const objects = gltf.scene;
     objects.traverse(function(child) {
       if (child.isMesh) {
         child.castShadow = true;
@@ -104,6 +103,32 @@ function loadModels() {
   });
 }
 
+function createSoilPlots() {
+  const plotSize = 3;
+  const plotSpacing = 4;
+  const startX = -10;
+  const startZ = -6;
+  
+  for (let i = 0; i < 4; i++) {
+    const plotGeometry = new THREE.BoxGeometry(plotSize, 0.5, plotSize);
+    const plotMaterial = new THREE.MeshStandardMaterial({ 
+      color: 0x8B4513,
+      emissive: 0x2d1810
+    });
+    
+    const plot = new THREE.Mesh(plotGeometry, plotMaterial);
+    plot.position.set(startX, 0.25, startZ + (i * plotSpacing));
+    plot.castShadow = true;
+    plot.receiveShadow = true;
+    plot.userData = { plotIndex: i, isEmpty: true };
+    
+    scene.add(plot);
+    soilPlots.push(plot);
+    
+    console.log(`Created plot ${i} at position:`, plot.position);
+  }
+}
+
 function initPixi() {
   pixiApp = new PIXI.Application({
     view: document.getElementById('pixi-canvas'),
@@ -113,239 +138,204 @@ function initPixi() {
     resizeTo: window
   });
   
-  addSoundToggle();
-  showTutorial();
-  setTimeout(showCategoryButtons, 1500);
+  createUI();
 }
 
-function addSoundToggle() {
-  var soundBtn = new PIXI.Graphics();
-  soundBtn.beginFill(0xFFFFFF, 0.3);
-  soundBtn.drawRoundedRect(0, 0, 60, 60, 10);
-  soundBtn.endFill();
+function createUI() {
+  const isMobile = window.innerWidth < 768;
+  const btnSize = isMobile ? 70 : 100;
+  const gap = isMobile ? 10 : 15;
+  const bottomMargin = isMobile ? 15 : 30;
   
-  var icon = PIXI.Sprite.from('assets/images/skip_day.png');
-  icon.width = 40;
-  icon.height = 40;
-  icon.x = 10;
-  icon.y = 10;
-  soundBtn.addChild(icon);
+  // Day/Night Toggle Button
+  createDayNightButton();
   
-  soundBtn.x = window.innerWidth - 80;
-  soundBtn.y = 20;
-  soundBtn.eventMode = 'static';
-  soundBtn.cursor = 'pointer';
-  soundBtn.on('pointerdown', function() {
-    console.log('Sound toggle');
-  });
-  
-  pixiApp.stage.addChild(soundBtn);
-}
-
-function showTutorial() {
-  var msg = new PIXI.Text('Tap a category to start', {
-    fontFamily: 'Arial',
-    fontSize: 28,
-    fill: '#ffffff',
-    stroke: '#000000',
-    strokeThickness: 5,
-    fontWeight: 'bold'
-  });
-  msg.anchor.set(0.5);
-  msg.x = window.innerWidth / 2;
-  msg.y = 60;
-  pixiApp.stage.addChild(msg);
-  
-  setTimeout(function() {
-    pixiApp.stage.removeChild(msg);
-  }, 3000);
-}
-
-function showCategoryButtons() {
-  clearButtons();
-  currentCategory = null;
-  
-  const categories = [
-    { id: 'crops', name: 'Crops', color: 0x8BC34A },
-    { id: 'animals', name: 'Animals', color: 0xFF9800 },
-    { id: 'decorations', name: 'Decorations', color: 0x9C27B0 }
-  ];
-  
-  const btnSize = 140;
-  const gap = 20;
-  const totalWidth = categories.length * btnSize + (categories.length - 1) * gap;
-  const startX = (window.innerWidth - totalWidth) / 2;
-  const startY = window.innerHeight - 160;
-  
-  categories.forEach(function(cat, i) {
-    const btn = createCategoryButton(cat.name, cat.color, btnSize);
-    btn.x = startX + i * (btnSize + gap);
-    btn.y = startY;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.on('pointerdown', function() {
-      playSound('assets/sounds/click_003.mp3');
-      selectCategory(cat.id);
+  if (isMobile) {
+    // Mobile Layout: Single row with all items
+    const allItems = ['sheep', 'cow', 'tomato', 'corn', 'strawberry'];
+    const totalWidth = allItems.length * btnSize + (allItems.length - 1) * gap;
+    const startX = (window.innerWidth - totalWidth) / 2;
+    
+    allItems.forEach((item, i) => {
+      const btn = createItemButton(item, btnSize);
+      btn.x = startX + i * (btnSize + gap);
+      btn.y = window.innerHeight - bottomMargin - btnSize;
+      pixiApp.stage.addChild(btn);
     });
-    pixiApp.stage.addChild(btn);
-    categoryButtons.push(btn);
-  });
+    
+    // Mobile Instruction
+    const instruction = new PIXI.Text('Tap item, then tap plot', {
+      fontFamily: 'Arial',
+      fontSize: 16,
+      fill: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 3,
+      fontWeight: 'bold'
+    });
+    instruction.anchor.set(0.5);
+    instruction.x = window.innerWidth / 2;
+    instruction.y = 25;
+    pixiApp.stage.addChild(instruction);
+  } else {
+    // Desktop Layout: Two sections
+    const animalLabel = new PIXI.Text('Animals', {
+      fontFamily: 'Arial',
+      fontSize: 20,
+      fill: '#ffffff',
+      fontWeight: 'bold',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    animalLabel.anchor.set(0.5);
+    animalLabel.x = window.innerWidth / 4;
+    animalLabel.y = window.innerHeight - bottomMargin - btnSize - 30;
+    pixiApp.stage.addChild(animalLabel);
+    
+    const sheepBtn = createItemButton('sheep', btnSize);
+    sheepBtn.x = window.innerWidth / 4 - btnSize - gap;
+    sheepBtn.y = window.innerHeight - bottomMargin - btnSize;
+    pixiApp.stage.addChild(sheepBtn);
+    
+    const cowBtn = createItemButton('cow', btnSize);
+    cowBtn.x = window.innerWidth / 4 + gap;
+    cowBtn.y = window.innerHeight - bottomMargin - btnSize;
+    pixiApp.stage.addChild(cowBtn);
+    
+    const cropLabel = new PIXI.Text('Crops', {
+      fontFamily: 'Arial',
+      fontSize: 20,
+      fill: '#ffffff',
+      fontWeight: 'bold',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    cropLabel.anchor.set(0.5);
+    cropLabel.x = 3 * window.innerWidth / 4;
+    cropLabel.y = window.innerHeight - bottomMargin - btnSize - 30;
+    pixiApp.stage.addChild(cropLabel);
+    
+    const crops = ['tomato', 'corn', 'strawberry'];
+    crops.forEach((crop, i) => {
+      const btn = createItemButton(crop, btnSize);
+      btn.x = 3 * window.innerWidth / 4 - btnSize * 1.5 - gap + i * (btnSize + gap);
+      btn.y = window.innerHeight - bottomMargin - btnSize;
+      pixiApp.stage.addChild(btn);
+    });
+    
+    const instruction = new PIXI.Text('Click on an item, then click on a plot to place it!', {
+      fontFamily: 'Arial',
+      fontSize: 22,
+      fill: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 4,
+      fontWeight: 'bold'
+    });
+    instruction.anchor.set(0.5);
+    instruction.x = window.innerWidth / 2;
+    instruction.y = 40;
+    pixiApp.stage.addChild(instruction);
+  }
 }
 
-function createCategoryButton(text, bgColor, size) {
+function createItemButton(itemId, size) {
   const container = new PIXI.Container();
+  const item = ITEMS[itemId];
   
+  // Background
   const bg = new PIXI.Graphics();
-  bg.beginFill(bgColor);
-  bg.drawRoundedRect(0, 0, size, size * 0.7, 20);
+  bg.beginFill(0xFFFFFF, 0.9);
+  bg.drawRoundedRect(0, 0, size, size, 15);
   bg.endFill();
   
-  bg.beginFill(0xFFFFFF, 0.2);
-  bg.drawRoundedRect(5, 5, size - 10, size * 0.7 - 10, 15);
-  bg.endFill();
+  // Border
+  bg.lineStyle(3, 0x4CAF50, 1);
+  bg.drawRoundedRect(0, 0, size, size, 15);
   container.addChild(bg);
   
-  const label = new PIXI.Text(text, {
-    fontFamily: 'Arial',
-    fontSize: 22,
-    fill: 0xffffff,
-    fontWeight: 'bold'
-  });
-  label.anchor.set(0.5);
-  label.x = size / 2;
-  label.y = size * 0.35;
-  container.addChild(label);
-  
-  return container;
-}
-
-function selectCategory(categoryId) {
-  currentCategory = categoryId;
-  showItemButtons(categoryId);
-}
-
-function showItemButtons(categoryId) {
-  clearButtons();
-  
-  const items = ITEMS[categoryId];
-  const btnSize = 120;
-  const gap = 20;
-  const totalWidth = (items.length + 1) * btnSize + items.length * gap;
-  const startX = (window.innerWidth - totalWidth) / 2;
-  const startY = window.innerHeight - 140;
-  
-  items.forEach(function(item, i) {
-    const btn = createItemButton(item, btnSize);
-    btn.x = startX + i * (btnSize + gap);
-    btn.y = startY;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.on('pointerdown', function() {
-      playSound('assets/sounds/click_003.mp3');
-      selectItem(item, categoryId);
-    });
-    pixiApp.stage.addChild(btn);
-    itemButtons.push(btn);
-  });
-  
-  // Back button
-  const backBtn = createBackButton(btnSize);
-  backBtn.x = startX + items.length * (btnSize + gap);
-  backBtn.y = startY;
-  backBtn.eventMode = 'static';
-  backBtn.cursor = 'pointer';
-  backBtn.on('pointerdown', function() {
-    playSound('assets/sounds/click_003.mp3');
-    showCategoryButtons();
-  });
-  pixiApp.stage.addChild(backBtn);
-  itemButtons.push(backBtn);
-}
-
-function createItemButton(item, size) {
-  const container = new PIXI.Container();
-  
-  const bg = new PIXI.Graphics();
-  bg.beginFill(0x8BC34A);
-  bg.drawRoundedRect(0, 0, size, size, 20);
-  bg.endFill();
-  
-  bg.beginFill(0xFFFFFF, 0.3);
-  bg.drawRoundedRect(5, 5, size - 10, size - 10, 15);
-  bg.endFill();
-  container.addChild(bg);
-  
+  // Icon
   const icon = PIXI.Sprite.from(item.image);
-  icon.width = size * 0.6;
-  icon.height = size * 0.6;
-  icon.x = size * 0.2;
+  icon.width = size * 0.7;
+  icon.height = size * 0.7;
+  icon.x = size * 0.15;
   icon.y = size * 0.15;
   container.addChild(icon);
   
-  const grassBg = new PIXI.Graphics();
-  grassBg.beginFill(0x7CB342);
-  grassBg.drawRoundedRect(10, size - 30, size - 20, 25, 10);
-  grassBg.endFill();
-  container.addChild(grassBg);
-  
-  return container;
-}
-
-function createBackButton(size) {
-  const container = new PIXI.Container();
-  
-  const bg = new PIXI.Graphics();
-  bg.beginFill(0xFF5722);
-  bg.drawRoundedRect(0, 0, size, size, 20);
-  bg.endFill();
-  container.addChild(bg);
-  
-  const label = new PIXI.Text('BACK', {
-    fontFamily: 'Arial',
-    fontSize: 24,
-    fill: 0xffffff,
-    fontWeight: 'bold'
+  // Make interactive
+  container.eventMode = 'static';
+  container.cursor = 'pointer';
+  container.on('pointerdown', function() {
+    playSound('assets/sounds/click_003.mp3');
+    selectItem(itemId);
+    highlightButton(container);
   });
-  label.anchor.set(0.5);
-  label.x = size / 2;
-  label.y = size / 2;
-  container.addChild(label);
   
   return container;
 }
 
-function selectItem(item, zone) {
-  selectedItem = { ...item, zone: zone };
-  showMessage('Tap the ground to place ' + item.name);
+function highlightButton(btn) {
+  const isMobile = window.innerWidth < 768;
+  const btnSize = isMobile ? 70 : 100;
+  
+  // Reset all buttons
+  pixiApp.stage.children.forEach(child => {
+    if (child.children && child.children[0] && child.children[0].clear) {
+      const bg = child.children[0];
+      bg.clear();
+      bg.beginFill(0xFFFFFF, 0.9);
+      bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+      bg.endFill();
+      bg.lineStyle(3, 0x4CAF50, 1);
+      bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+    }
+  });
+  
+  // Highlight selected
+  const bg = btn.children[0];
+  bg.clear();
+  bg.beginFill(0xFFD700, 1);
+  bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+  bg.endFill();
+  bg.lineStyle(5, 0xFF6347, 1);
+  bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
 }
 
-function clearButtons() {
-  categoryButtons.forEach(btn => pixiApp.stage.removeChild(btn));
-  itemButtons.forEach(btn => pixiApp.stage.removeChild(btn));
-  categoryButtons = [];
-  itemButtons = [];
+function selectItem(itemId) {
+  selectedItem = itemId;
+  showMessage('Now click on a plot to place ' + ITEMS[itemId].name + '!');
 }
 
 function showMessage(text) {
-  var msg = new PIXI.Text(text, {
+  // Remove old messages
+  pixiApp.stage.children.forEach(child => {
+    if (child.userData && child.userData.isMessage) {
+      pixiApp.stage.removeChild(child);
+    }
+  });
+  
+  const isMobile = window.innerWidth < 768;
+  const msg = new PIXI.Text(text, {
     fontFamily: 'Arial',
-    fontSize: 24,
-    fill: '#ffffff',
+    fontSize: isMobile ? 16 : 24,
+    fill: '#FFD700',
     stroke: '#000000',
-    strokeThickness: 4
+    strokeThickness: isMobile ? 3 : 5,
+    fontWeight: 'bold',
+    wordWrap: true,
+    wordWrapWidth: window.innerWidth - 40
   });
   msg.anchor.set(0.5);
   msg.x = window.innerWidth / 2;
-  msg.y = 50;
+  msg.y = isMobile ? 60 : 100;
+  msg.userData = { isMessage: true };
   pixiApp.stage.addChild(msg);
   
   setTimeout(function() {
     pixiApp.stage.removeChild(msg);
-  }, 2000);
+  }, 2500);
 }
 
 function playSound(url) {
-  var audio = new Audio(url);
+  const audio = new Audio(url);
   audio.volume = 0.3;
   audio.play().catch(function(e) {
     console.log('Audio play failed:', e);
@@ -354,95 +344,121 @@ function playSound(url) {
 
 function setupInteraction() {
   renderer.domElement.addEventListener('click', function(e) {
-    if (!selectedItem) return;
+    if (!selectedItem || hasPlaced) return;
     
-    var rect = renderer.domElement.getBoundingClientRect();
-    var x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    var y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     
-    var raycaster = new THREE.Raycaster();
+    const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera({ x: x, y: y }, camera);
     
-    var intersects = raycaster.intersectObjects(scene.children, true);
+    const intersects = raycaster.intersectObjects(soilPlots, false);
     
     if (intersects.length > 0) {
-      var hit = intersects[0];
-      if (hit.point.y < 2) {
-        placeItem(hit.point);
+      const plot = intersects[0].object;
+      if (plot.userData.isEmpty) {
+        placeItemOnPlot(plot);
+      } else {
+        showMessage('This plot is already occupied!');
       }
     }
   });
 }
 
-function placeItem(position) {
-  var geometry = new THREE.BoxGeometry(1, 1, 1);
-  var material = new THREE.MeshStandardMaterial({ color: selectedItem.color });
-  var mesh = new THREE.Mesh(geometry, material);
+function placeItemOnPlot(plot) {
+  const item = ITEMS[selectedItem];
   
-  mesh.position.copy(position);
-  mesh.position.y = 0.5;
+  // Create 3D object
+  const geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+  const material = new THREE.MeshStandardMaterial({ 
+    color: item.color,
+    emissive: item.color,
+    emissiveIntensity: 0.2
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  
+  mesh.position.set(plot.position.x, 1.5, plot.position.z);
   mesh.castShadow = true;
   mesh.scale.set(0, 0, 0);
   
   scene.add(mesh);
   
+  // Animate pop-in
   gsap.to(mesh.scale, {
     x: 1,
     y: 1,
     z: 1,
-    duration: 0.5,
+    duration: 0.6,
     ease: 'back.out(1.7)'
   });
   
-  playSound('assets/sounds/popup_chest.mp3');
+  // Mark plot as occupied
+  plot.userData.isEmpty = false;
+  plot.material.color.setHex(0x654321);
   
+  // Play sound
+  playSound(item.sound || 'assets/sounds/popup_chest.mp3');
+  
+  // Mark as placed
+  hasPlaced = true;
   selectedItem = null;
-  placementCount++;
   
-  if (placementCount >= 3) {
-    setTimeout(showWinScreen, 1000);
-  }
+  // Show success
+  setTimeout(showSuccessScreen, 800);
 }
 
-function showWinScreen() {
-  var overlay = new PIXI.Graphics();
-  overlay.beginFill(0x000000, 0.7);
+function showSuccessScreen() {
+  const isMobile = window.innerWidth < 768;
+  
+  // Overlay
+  const overlay = new PIXI.Graphics();
+  overlay.beginFill(0x000000, 0.8);
   overlay.drawRect(0, 0, window.innerWidth, window.innerHeight);
   overlay.endFill();
   pixiApp.stage.addChild(overlay);
   
-  var text = new PIXI.Text('Great job!', {
+  // "Good Job!" text
+  const successText = new PIXI.Text('Good Job!', {
     fontFamily: 'Arial',
-    fontSize: 60,
+    fontSize: isMobile ? 50 : 70,
     fontWeight: 'bold',
     fill: ['#FFD700', '#FFA500'],
     stroke: '#8B4513',
-    strokeThickness: 6
+    strokeThickness: isMobile ? 5 : 8
   });
-  text.anchor.set(0.5);
-  text.x = window.innerWidth / 2;
-  text.y = window.innerHeight / 2 - 80;
-  pixiApp.stage.addChild(text);
+  successText.anchor.set(0.5);
+  successText.x = window.innerWidth / 2;
+  successText.y = window.innerHeight / 2 - (isMobile ? 80 : 100);
+  pixiApp.stage.addChild(successText);
   
-  gsap.from(text.scale, { x: 0, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
+  // Animate text
+  gsap.from(successText.scale, { x: 0, y: 0, duration: 0.7, ease: 'back.out(1.7)' });
   
-  var ctaBtn = new PIXI.Graphics();
+  // CTA Button
+  const btnWidth = isMobile ? Math.min(280, window.innerWidth - 40) : 320;
+  const btnHeight = isMobile ? 70 : 90;
+  const ctaBtn = new PIXI.Graphics();
   ctaBtn.beginFill(0x4CAF50);
-  ctaBtn.drawRoundedRect(0, 0, 300, 80, 15);
+  ctaBtn.drawRoundedRect(0, 0, btnWidth, btnHeight, 20);
   ctaBtn.endFill();
   
-  var ctaText = new PIXI.Text('DOWNLOAD NOW', {
+  // Button shadow
+  ctaBtn.lineStyle(5, 0x2E7D32, 1);
+  ctaBtn.drawRoundedRect(0, 0, btnWidth, btnHeight, 20);
+  
+  const ctaText = new PIXI.Text('INSTALL NOW', {
     fontFamily: 'Arial',
-    fontSize: 28,
+    fontSize: isMobile ? 24 : 32,
     fill: 0xffffff,
     fontWeight: 'bold'
   });
   ctaText.anchor.set(0.5);
-  ctaText.x = 150;
-  ctaText.y = 40;
+  ctaText.x = btnWidth / 2;
+  ctaText.y = btnHeight / 2;
   ctaBtn.addChild(ctaText);
   
-  ctaBtn.x = window.innerWidth / 2 - 150;
+  ctaBtn.x = window.innerWidth / 2 - btnWidth / 2;
   ctaBtn.y = window.innerHeight / 2 + 20;
   ctaBtn.eventMode = 'static';
   ctaBtn.cursor = 'pointer';
@@ -452,12 +468,108 @@ function showWinScreen() {
   });
   pixiApp.stage.addChild(ctaBtn);
   
-  gsap.from(ctaBtn, { alpha: 0, y: ctaBtn.y + 50, duration: 0.5, delay: 0.3 });
+  // Animate button
+  gsap.from(ctaBtn, { alpha: 0, y: ctaBtn.y + 50, duration: 0.6, delay: 0.4 });
   
+  // Play celebration sound
   playSound('assets/sounds/theme.mp3');
+}
+
+function createDayNightButton() {
+  const isMobile = window.innerWidth < 768;
+  const btnSize = isMobile ? 60 : 80;
+  const container = new PIXI.Container();
+  
+  // Background
+  const bg = new PIXI.Graphics();
+  bg.beginFill(0x2196F3, 0.9);
+  bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+  bg.endFill();
+  bg.lineStyle(3, 0xFFFFFF, 1);
+  bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+  container.addChild(bg);
+  
+  // Icon (Sun/Moon)
+  const icon = new PIXI.Graphics();
+  icon.beginFill(0xFFD700);
+  icon.drawCircle(btnSize / 2, btnSize / 2, isMobile ? 15 : 20);
+  icon.endFill();
+  container.addChild(icon);
+  container.userData = { icon: icon, bg: bg, btnSize: btnSize };
+  
+  // Position
+  container.x = window.innerWidth - btnSize - (isMobile ? 10 : 20);
+  container.y = isMobile ? 10 : 20;
+  
+  // Make interactive
+  container.eventMode = 'static';
+  container.cursor = 'pointer';
+  container.on('pointerdown', function() {
+    toggleDayNight(container);
+  });
+  
+  pixiApp.stage.addChild(container);
+}
+
+function toggleDayNight(btnContainer) {
+  isNightMode = !isNightMode;
+  playSound('assets/sounds/click_003.mp3');
+  
+  const icon = btnContainer.userData.icon;
+  const bg = btnContainer.userData.bg;
+  const btnSize = btnContainer.userData.btnSize;
+  const isMobile = window.innerWidth < 768;
+  const iconSize = isMobile ? 15 : 20;
+  
+  if (isNightMode) {
+    // Night mode
+    gsap.to(sun, { intensity: 0.3, duration: 1 });
+    gsap.to(ambient, { intensity: 0.2, duration: 1 });
+    gsap.to(sun.color, { r: 0.5, g: 0.5, b: 0.8, duration: 1 });
+    
+    // Update button to moon
+    icon.clear();
+    icon.beginFill(0xE0E0E0);
+    icon.drawCircle(btnSize / 2, btnSize / 2, iconSize - 2);
+    icon.endFill();
+    icon.beginFill(0x1A237E);
+    icon.drawCircle(btnSize / 2 + 8, btnSize / 2 - 5, iconSize - 5);
+    icon.endFill();
+    
+    bg.clear();
+    bg.beginFill(0x1A237E, 0.9);
+    bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+    bg.endFill();
+    bg.lineStyle(3, 0xFFFFFF, 1);
+    bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+    
+    showMessage('Night mode activated!');
+  } else {
+    // Day mode
+    gsap.to(sun, { intensity: 1.2, duration: 1 });
+    gsap.to(ambient, { intensity: 0.7, duration: 1 });
+    gsap.to(sun.color, { r: 1, g: 1, b: 1, duration: 1 });
+    
+    // Update button to sun
+    icon.clear();
+    icon.beginFill(0xFFD700);
+    icon.drawCircle(btnSize / 2, btnSize / 2, iconSize);
+    icon.endFill();
+    
+    bg.clear();
+    bg.beginFill(0x2196F3, 0.9);
+    bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+    bg.endFill();
+    bg.lineStyle(3, 0xFFFFFF, 1);
+    bg.drawRoundedRect(0, 0, btnSize, btnSize, 15);
+    
+    showMessage('Day mode activated!');
+  }
 }
 
 function animate() {
   requestAnimationFrame(animate);
-  renderer.render(scene, camera);
+  if (renderer) {
+    renderer.render(scene, camera);
+  }
 }

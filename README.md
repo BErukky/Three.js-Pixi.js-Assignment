@@ -5,13 +5,15 @@ A high-fidelity, interactive 3D garden simulation built with Three.js. This proj
 ## 🌟 Features
 
 - **Interactive 3D Scene**: Fully realized garden on a ground mesh with real-time shadows.
-- **Dynamic Placement**: Click-to-place system for Trees, Strawberries, Tomatoes, and Corn.
+- **Dynamic Placement**: Click-to-place system for Animals (Sheep, Cow) and Crops (Tomato, Corn, Strawberry).
 - **High-Fidelity Visuals**:
   - Surgical mesh-color targeting for realistic plant appearances.
   - Smooth "pop-in" animations for newly placed items.
 - **Day/Night Cycle**: Toggle button to switch between bright day and atmospheric night.
-- **Responsive Camera**: Mobile-friendly OrbitControls with rotation and zoom constraints.
-- **Premium UI**: Glassmorphism dock with satisfying audio feedback (Click & Pop).
+- **Fully Responsive**: Optimized layouts for mobile, tablet, and desktop devices.
+- **Touch-Friendly**: Mobile-optimized UI with larger touch targets and adaptive layouts.
+- **Premium UI**: Clean interface with satisfying audio feedback (Click & Pop).
+- **One-Click Success**: Place one item to trigger "Good Job!" and "Install Now" CTA.
 
 ## 🛠️ Tech Stack
 
